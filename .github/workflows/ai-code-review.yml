@@ -61,6 +61,7 @@ jobs:
             PR_NUMBER: ${{ github.event.pull_request.number }}
             HEAD_SHA: ${{ github.event.pull_request.head.sha }}
             BASE_REF: ${{ github.event.pull_request.base.ref }}
+            REVIEW_SCOPE: ${{ github.event.pull_request.number == 1 && 'FULL' || 'DIFF' }}
             Review this pull request following the ai-code-review skill and publish the results.
           claude_args: >-
             --agent code-reviewer

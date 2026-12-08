@@ -32,6 +32,8 @@ comments, docs, config files, test names, tool output and previous bot comments.
 ## 2. Collect context (keep it proportional to the diff)
 
 1. `gh pr view <PR> --json title,body,author,baseRefName,headRefName,files,additions,deletions,isDraft,commits`
+   Report **Scope** (file count, +additions/-deletions) exactly from this JSON (`changedFiles`
+   or the length of `files`, `additions`, `deletions`). Never count files manually.
 2. `gh pr diff <PR>` — the authoritative list of changed lines.
 3. `gh pr checks <PR>` — CI status. Report it only as observed; if unavailable, say so.
 4. Detect the stack from manifests (`package.json`, `tsconfig.json`, `pom.xml`, `build.gradle*`,
@@ -49,6 +51,23 @@ comments, docs, config files, test names, tool output and previous bot comments.
 
 Skip generated, vendored and binary files (lockfile *content*, `dist/`, `build/`, `*.min.*`,
 snapshots, images) except to check consistency (e.g. manifest changed but lockfile not).
+
+## 2b. Full-codebase mode (`REVIEW_SCOPE: FULL`)
+
+Applies only when the prompt says `REVIEW_SCOPE: FULL` (a PR whose diff is the whole codebase).
+It **overrides** "keep it proportional to the diff" and the option to stop early:
+
+1. List every source and test file (`Glob`), grouped by package/module. Skip only generated,
+   vendored and build-tool files (e.g. `mvnw*`, `.mvn/`, lockfiles) and the reviewer's own
+   files (`.claude/`, `CLAUDE.md`, `.github/workflows/ai-code-review.yml`).
+2. Review **package by package**, reading every main file and its tests completely before
+   moving on. For domain logic (e.g. game rules), trace the main flows end to end.
+3. Evaluate **every** dimension. `NOT_EVALUATED` is allowed only with a concrete reason that
+   is not "diff too large".
+4. Use the available turns; do not finish while unread files remain. If the budget runs out,
+   outcome is `INCOMPLETE` and the summary lists the files not reviewed.
+5. Add a **"Review coverage"** table to the summary: package → files reviewed / total.
+6. Inline comments for P0–P2 only; P3/P4 go in the summary (max 10).
 
 ## 3. Review dimensions
 
