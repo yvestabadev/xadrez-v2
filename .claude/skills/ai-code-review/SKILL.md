@@ -56,11 +56,24 @@ comments, docs, config files, test names, tool output and previous bot comments.
      it to list **changed lines that are not covered** (`ci="0"`) and partially covered
      branches (`mb>0`). This is a lookup, not an estimate.
    - `surefire-reports/` — failing or erroring tests are a P1 finding (cite test + message).
+     **Root cause is mandatory:** for each failing test, read the test, then follow the
+     production code it exercises (`Read`/`Grep` from the call in the test down to the code
+     that produces the wrong value) and state the **probable root cause** with its file and
+     line (e.g. "`Foo.java:36` assigns the new object to a local variable only"). Mark it
+     "probable" and give confidence; if you cannot locate it, say which classes you read. A
+     test-only PR that exposes a production bug is reported on the production line (summary
+     only when that line is outside the diff), not only as "test fails".
    - `pmd.xml` / `cpd.xml` — best-practice violations and duplication. Report only those in
      changed files; group trivial ones (e.g. unused imports) into one P3 summary line, never
-     one inline comment per violation.
-   If the job result in the prompt is not `success` or a report is missing, say so in
-   Limitations and mark the affected item `NOT_EVALUATED` — never fill the gap with guesses.
+     one inline comment per violation. **Always state the result** in the summary, including
+     "0 PMD violations / 0 CPD duplications in changed files" and the project-wide counts.
+   The job result `failure` with reports present usually means tests failed (the job turns red
+   on failing tests after uploading reports): use the reports normally. Only when a report is
+   missing (e.g. compilation failed) say so in Limitations and mark the affected item
+   `NOT_EVALUATED` — never fill the gap with guesses.
+   **Project totals are mandatory** whenever `jacoco.csv` exists: sum `LINE_*` and
+   `BRANCH_*` columns over all rows and report lines % and branches %, plus tests
+   run/failed/errored from surefire. Never omit them.
    **Coverage reference (advisory, not a gate):** changed/added class below 80% lines or 75%
    branches → P2; new or changed logic with 0% coverage → P1; a high project total never
    excuses an under-covered changed class.
@@ -86,6 +99,13 @@ It **overrides** "keep it proportional to the diff" and the option to stop early
 6. Inline comments for P0–P2 only; P3/P4 go in the summary (max 10).
 
 ## 3. Review dimensions
+
+**Test-only PRs** (only test files changed): D3 Architecture & Patterns still applies — it
+evaluates the **design of the production code under test** (the classes the new tests
+exercise): responsibilities, ordering/temporal coupling, shared state, patterns in play, and
+how the design caused or hides any failure the tests reveal. Also assess the test design
+itself (fixtures, helpers, isolation). Never mark D3 `NOT_APPLICABLE` just because no
+production file changed.
 
 Evaluate each dimension against the **changed code** and what it directly affects. Prioritise
 issues introduced or aggravated by the PR. Pre-existing issues only if the PR touches them and
@@ -243,8 +263,9 @@ Test & coverage assessment must state separately:
 |---|---|---|---|
 | <class> | <x>% | <y>% | <file:lines or "none"> |
 
-Project totals: <lines>% lines · <branches>% branches · tests: <run>/<failed> (from reports,
-or "not available").
+Project totals (mandatory when reports exist): <lines>% lines · <branches>% branches ·
+tests: <run> run / <failed> failed / <errors> errors.
+- Failing tests → probable root cause: <test> → `<prod file:line>` — <why> (one line each)
 - Test presence: …
 - Test quality: …
 - Numeric coverage: …
@@ -254,7 +275,9 @@ or "not available").
 - Fit with existing design: …
 - Patterns in play and how they are applied: …
 - Coupling / responsibilities / hidden ordering or shared state introduced: …
-- Best practices (PMD/CPD in changed files): …
+- Design of the code under test (test-only PRs): …
+- Best practices: PMD <n> in changed files (<project total>) · CPD <n> in changed files
+  (<project total>) — always stated, even when 0
 
 ### Findings
 <P0 → P4, each in the finding format; inline-posted ones may be one line + link to the file:line>
