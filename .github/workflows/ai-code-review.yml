@@ -80,6 +80,21 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+      # Reports are already published; now make the check red if any test failed or errored,
+      # so failing tests are visible in the PR checks and not only in the AI summary.
+      - name: Fail on test failures
+        run: |
+          shopt -s nullglob
+          reports=(target/surefire-reports/TEST-*.xml)
+          if [ ${#reports[@]} -eq 0 ]; then
+            echo "::error::No surefire reports found"
+            exit 1
+          fi
+          if grep -lE '<(failure|error)[ >]' "${reports[@]}"; then
+            echo "::error::Unit tests failed (see files above and the quality-reports artifact)"
+            exit 1
+          fi
+
   review:
     name: AI Code Review (advisory)
     needs: quality-metrics
