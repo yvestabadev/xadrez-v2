@@ -220,8 +220,18 @@ Test & coverage assessment must state separately:
    Do not re-post an inline finding that already exists on the same file/line with the same
    title. **Re-run rule:** if a previous AI Code Review summary or inline findings exist on the
    PR, the new summary MUST contain a "Resolved since last review" section that lists **every**
-   previously reported finding (title + severity) with status `RESOLVED` or `STILL_PRESENT`
-   (with evidence of where it still occurs). Omitting this section on a re-run is an error.
+   previously reported finding (title + severity) with status `RESOLVED`, `STILL_PRESENT`
+   (with evidence of where it still occurs) or `SUPERSEDED` (replaced by a more specific
+   finding of this run — name it). Omitting this section on a re-run is an error.
+   **Detecting a previous review** — do this before reviewing, and record the list:
+   - Previous review = any issue comment whose body starts with `## 🤖 AI Code Review`, and
+     any inline review comment by `claude[bot]` (or whose body starts with `**[P`).
+   - The summary is updated in place (`--edit-last`), so the comment you are about to
+     overwrite **is** the previous review: extract its findings and the previous commit
+     before overwriting it. Inline comments from earlier runs stay on the PR even when their
+     line is now outdated; each one must appear in the list.
+   - Writing "No previous AI review findings found" is allowed only when both lookups above
+     returned nothing.
 2. **Inline comments**: for each P0–P2 finding (and selected P3) whose line is part of the
    diff, call `mcp__github_inline_comment__create_inline_comment` with the finding body.
    **Before each call, `Read` the file at the target line(s) and confirm the quoted code is on
@@ -283,7 +293,8 @@ tests: <run> run / <failed> failed / <errors> errors.
 <P0 → P4, each in the finding format; inline-posted ones may be one line + link to the file:line>
 
 ### Resolved since last review
-<mandatory on re-runs: one line per previous finding — `RESOLVED` / `STILL_PRESENT (file:line)`>
+<mandatory on re-runs: previous commit `<sha>`; one line per previous finding — `RESOLVED` /
+`STILL_PRESENT (file:line)` / `SUPERSEDED (by <finding>)`>
 
 ### Limitations
 <what was not evaluated and why; low-confidence items to verify manually>
