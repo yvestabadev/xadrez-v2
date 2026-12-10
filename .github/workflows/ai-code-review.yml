@@ -1,8 +1,9 @@
-# AI Code Review — advisory PR reviewer (ai-code-review-agent v0.2.0-pre)
+# AI Code Review — advisory PR reviewer (ai-code-review-agent v0.2.0)
 #
 # Two jobs on every PR:
 #   1. quality-metrics — builds and tests the PR with JaCoCo (real coverage), PMD (best
-#      practices / dead code) and CPD (duplication). No secrets, read-only token.
+#      practices / dead code) and CPD (duplication), then condenses the raw reports and the
+#      PR diff into a small deterministic quality-summary.md. No secrets, read-only token.
 #   2. review — Claude reviews the PR diff using those reports, with explicit focus on unit
 #      test coverage and quality, architecture, design patterns and best practices.
 #
@@ -42,6 +43,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          # The PR merge commit plus its first parent (the base), so the summary script can
+          # diff HEAD^1..HEAD without fetching history.
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Set up Java 17
@@ -70,6 +74,17 @@ jobs:
           cp target/site/jacoco/jacoco.csv target/site/jacoco/jacoco.xml quality-reports/ 2>/dev/null || true
           cp target/pmd.xml target/cpd.xml quality-reports/ 2>/dev/null || true
           cp -r target/surefire-reports quality-reports/ 2>/dev/null || true
+
+      # Condense the raw reports (hundreds of KB) into one small file the reviewer reads first:
+      # totals, coverage of changed files, uncovered changed lines, failing tests, PMD/CPD in
+      # changed files. Computed, not estimated by the model.
+      - name: Build quality summary
+        if: always()
+        continue-on-error: true
+        run: |
+          python3 .github/scripts/quality_summary.py \
+            --reports-dir target --diff-base HEAD^1 --diff-head HEAD \
+            --out quality-reports/quality-summary.md
 
       - name: Upload reports
         if: always()
@@ -141,12 +156,13 @@ jobs:
             HEAD_SHA: ${{ github.event.pull_request.head.sha }}
             BASE_REF: ${{ github.event.pull_request.base.ref }}
             REVIEW_SCOPE: DIFF
-            QUALITY_REPORTS: quality-reports/ (quality-metrics job result: ${{ needs.quality-metrics.result }})
+            EVENT_ACTION: ${{ github.event.action }}
+            QUALITY_REPORTS: quality-reports/ (quality-metrics job result: ${{ needs.quality-metrics.result }}; read quality-reports/quality-summary.md first)
             Review this pull request following the ai-code-review skill and publish the results.
           claude_args: >-
             --agent code-reviewer
             --model claude-sonnet-5-5
             --max-turns 60
             --permission-mode default
-            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(gh pr comment:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*),Bash(gh api repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments:*),Bash(git log:*),Bash(git show:*),Bash(git diff:*)"
+            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(gh pr comment:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*),Bash(gh api repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments:*),Bash(gh api repos/${{ github.repository }}/compare/:*),Bash(git log:*),Bash(git show:*),Bash(git diff:*)"
             --disallowedTools "Edit,Write,NotebookEdit,Bash(git push:*),Bash(git commit:*),Bash(gh pr merge:*),Bash(gh pr review:*),Bash(gh pr edit:*),Bash(gh pr close:*)"
